@@ -312,6 +312,32 @@ def _read_shell_token(command: str, start: int) -> tuple[str, int]:
     return command[start:end], end
 
 
+def _consume_heredoc_bodies(command: str, start: int, pending: list[tuple[str, bool]]) -> int:
+    """Return the index just past the bodies of the heredocs queued in *pending*.
+
+    A body runs from *start* to the line that is exactly its delimiter (leading tabs stripped
+    for ``<<-``), and is stdin data rather than shell code: nothing inside it is a command of
+    this shell. Bodies are consumed in declaration order, as bash does for ``cmd <<A <<B``.
+    """
+    pos, n = start, len(command)
+    for delim, strip_tabs in pending:
+        while True:
+            nl = command.find("\n", pos)
+            line_end = n if nl == -1 else nl
+            line = command[pos:line_end]
+            if strip_tabs:
+                line = line.lstrip("\t")
+            if line == delim:
+                pos = n if nl == -1 else nl + 1
+                break
+            if nl == -1:
+                pos = n
+                break
+            pos = nl + 1
+    pending.clear()
+    return pos
+
+
 def _scan_shell(command: str, background: bool = False) -> Iterator[tuple[str, int, int, bool]]:
     """Quote-aware shell scanner shared by the sudo and compound-background rewriters.
 
@@ -325,6 +351,7 @@ def _scan_shell(command: str, background: bool = False) -> Iterator[tuple[str, i
     i, n = 0, len(command)
     at_start = True
     parens = braces = 0
+    pending_heredocs: list[tuple[str, bool]] = []
     two_char_ops = ("&&", "||", "&>") if background else ("&&", "||", ";;")
     while i < n:
         ch = command[i]
@@ -352,11 +379,31 @@ def _scan_shell(command: str, background: bool = False) -> Iterator[tuple[str, i
             kind, end, at_start = "op", i + 2, True
         elif ch in ";|&()":
             kind, end, at_start = "op", i + 1, ch != ")"
+        elif ch == "<" and command.startswith("<<", i) and not command.startswith("<<<", i):
+            # A heredoc redirect: `<<DELIM` / `<<-DELIM`. Its body is stdin for the command,
+            # not a command of this shell — counting `sudo` in there asked for a local
+            # password for a payload that runs somewhere else (an ssh heredoc, a container).
+            j = i + 2
+            strip_tabs = j < n and command[j] == "-"
+            if strip_tabs:
+                j += 1
+            while j < n and command[j] in " \t":
+                j += 1
+            token, end = _read_shell_token(command, j)
+            delim = token.replace("'", "").replace('"', "")
+            if delim:
+                pending_heredocs.append((delim, strip_tabs))
+            kind = "op"
         else:
             token, end = _read_shell_token(command, i)
             kind, at_start = "word", bool(at_start and _looks_like_env_assignment(token))
         yield kind, i, end, was_start
         i = end
+        if kind == "ws" and ch == "\n" and pending_heredocs:
+            body_end = _consume_heredoc_bodies(command, i, pending_heredocs)
+            if body_end > i:
+                yield "skip", i, body_end, False
+                i = body_end
 
 
 def _rewrite_real_sudo_invocations(command: str, askpass: bool = False) -> tuple[str, int]:
