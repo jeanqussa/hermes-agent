@@ -186,7 +186,7 @@
   container-type: inline-size;
 }
 
-.portal-sidebar .portal-new-session > button {
+.portal-sidebar .portal-new-session > :is(button, a) {
   height: auto;
   line-height: var(--portal-sidebar-row-line);
   border-radius: 0;
@@ -196,12 +196,12 @@
   font-weight: var(--portal-sidebar-action-weight);
 }
 
-.portal-sidebar .portal-new-session > button:hover {
+.portal-sidebar .portal-new-session > :is(button, a):hover {
   background: var(--portal-sidebar-hover);
 }
 
-.portal-sidebar .portal-new-session > button:active,
-.portal-sidebar .portal-new-session > button[data-state='open'] {
+.portal-sidebar .portal-new-session > :is(button, a):active,
+.portal-sidebar .portal-new-session > :is(button, a)[data-state='open'] {
   background: var(--portal-sidebar-press);
 }
 
@@ -843,6 +843,7 @@ button.portal-section-title:hover {
   color: var(--portal-sidebar-row-ink);
   line-height: var(--portal-sidebar-row-line);
   text-align: start;
+  text-decoration: none;
 }
 
 .portal-sidebar [data-slot='group-chats-section'] .portal-section-scroll {
@@ -999,6 +1000,8 @@ button.portal-section-title:hover {
   outline: none;
 }
 
+/* The row is the link now: focus lands on it, not the inner title span. */
+.portal-sidebar .portal-session-row:focus-visible,
 .portal-sidebar .portal-session-row:has(.portal-session-open:focus-visible) {
   outline: var(--portal-focus-ring-width) solid var(--portal-focus-ring-color);
   outline-offset: var(--portal-focus-ring-offset);
@@ -2128,7 +2131,7 @@ button.portal-section-title:hover {
       .portal-agent-new,
       .portal-agent-menu-trigger,
       .portal-agent-collapse svg,
-      .portal-new-session > button
+      .portal-new-session > :is(button, a)
     ) {
     transition:
       background-color var(--portal-motion-fast) var(--portal-ease),
@@ -2483,7 +2486,7 @@ button.portal-section-title:hover {
     .portal-sidebar
     :is(
       .portal-section-title,
-      .portal-new-session > button,
+      .portal-new-session > :is(button, a),
       [data-slot='gateway-heading'],
       [data-slot='agent-heading'],
       .portal-machine-status
@@ -2701,6 +2704,7 @@ button.portal-section-title:hover {
   font-family: var(--portal-font-body);
   font-size: var(--portal-type-meta-size);
   text-align: start;
+  text-decoration: none;
 }
 
 .portal-project-empty-new:hover {

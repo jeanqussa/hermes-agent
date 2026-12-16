@@ -28,6 +28,7 @@ import { claimSimplifiedNewSession } from '@/store/simplified-new-session'
 
 import { agentMachine } from '../../agent-settings/landing'
 import { type NewSessionSplitHandler, startNewSessionDrag } from '../new-session-drag'
+import { newChatHref } from './sidebar-href'
 import { tileOwnerRoute } from '../session-tile-owner'
 
 import { useNewSessionCopy } from './simplified-new-session-copy'
@@ -258,20 +259,32 @@ export function SimplifiedNewSession({
     return null
   }
 
+  const newChatOwner = selected
+    ? {
+        connectionId: selected.connectionId,
+        profile: selected.profile,
+        ...(selected.targetProfile ? { targetProfile: selected.targetProfile } : {})
+      }
+    : { connectionId: owner ?? undefined, profile: defaultProfile }
+
   const button = (
-    <Button
-      aria-label={t.sidebar.nav['new-session']}
-      className="portal-new-session-main"
-      onClick={event => {
-        recordAction('session.new', 'click')
-        recordIaAction('ia.new_session.sidebar')
-        request(event)
-      }}
-      variant="ghost"
-    >
-      <IconMessage aria-hidden className="portal-new-session-icon" />
-      <span className="portal-new-session-label">{t.sidebar.nav['new-session']}</span>
-      {shortcut && <KbdCombo aria-hidden className="portal-kbd" combo={shortcut} data-slot="new-session-shortcut" />}
+    <Button asChild aria-label={t.sidebar.nav['new-session']} className="portal-new-session-main" variant="ghost">
+      <a
+        draggable={false}
+        href={newChatHref(newChatOwner)}
+        onClick={event => {
+          // Left click keeps the row's own action (it may stack a tab, or fall back to the shell);
+          // middle click opens the href in a new browser tab.
+          event.preventDefault()
+          recordAction('session.new', 'click')
+          recordIaAction('ia.new_session.sidebar')
+          request(event)
+        }}
+      >
+        <IconMessage aria-hidden className="portal-new-session-icon" />
+        <span className="portal-new-session-label">{t.sidebar.nav['new-session']}</span>
+        {shortcut && <KbdCombo aria-hidden className="portal-kbd" combo={shortcut} data-slot="new-session-shortcut" />}
+      </a>
     </Button>
   )
 

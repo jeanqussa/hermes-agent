@@ -66,6 +66,7 @@ import { $selectedStoredSessionId } from '@/store/session'
 import { noteUserSessionOpen } from '@/store/session-open-intent'
 
 import type { NewSessionSplitHandler } from '../../new-session-drag'
+import { newChatHref } from '../sidebar-href'
 import { drawableProjectIcon, ProjectAppearancePicker } from '../projects/project-appearance'
 import { newChatOpensNewTab, newSessionSplitTarget, startSimplifiedAgentSession } from '../simplified-new-session-model'
 import type { SimplifiedAgent } from '../use-simplified-agents'
@@ -426,6 +427,7 @@ interface ProjectChatsProps {
   loadingLabel: string
   loadingMore?: boolean
   loadOlderLabel: string
+  newChatHref: string
   newChatLabel: string
   onLoadOlder?: () => void
   onStartChat: (event?: { ctrlKey?: boolean; metaKey?: boolean }) => void
@@ -443,6 +445,7 @@ function ProjectChats({
   loadingLabel,
   loadingMore = false,
   loadOlderLabel,
+  newChatHref,
   newChatLabel,
   onLoadOlder,
   onStartChat,
@@ -508,10 +511,18 @@ function ProjectChats({
           {loadingMore ? loadingLabel : loadOlderLabel}
         </button>
       ) : !hasDraftHere ? (
-        <button className="portal-project-empty-new" onClick={onStartChat} type="button">
+        <a
+          className="portal-project-empty-new"
+          draggable={false}
+          href={newChatHref}
+          onClick={event => {
+            event.preventDefault()
+            onStartChat(event)
+          }}
+        >
           <Plus aria-hidden className="size-3.5" />
           <span>{newChatLabel}</span>
-        </button>
+        </a>
       ) : null}
     </div>
   )
@@ -613,6 +624,12 @@ function PortalProjectRow({
 
     requestComposerFocus()
   }
+
+  const projectNewChatHref = newChatHref({
+    connectionId: agent.connectionId ?? owner.connectionId ?? undefined,
+    profile: agent.profile,
+    ...(agent.targetProfile ? { targetProfile: agent.targetProfile } : {})
+  })
 
   const attachFolder = async () => {
     try {
@@ -734,16 +751,23 @@ function PortalProjectRow({
             <div className="portal-project-actions">
               <Tip label={copy.newChatIn(project.name)}>
                 <Button
+                  asChild
                   aria-label={copy.newChatIn(project.name)}
                   className="portal-project-action-btn portal-project-new"
-                  onClick={event => {
-                    event.stopPropagation()
-                    startChatInProject(event)
-                  }}
                   size="icon-xs"
                   variant="ghost"
                 >
-                  <Plus aria-hidden />
+                  <a
+                    draggable={false}
+                    href={projectNewChatHref}
+                    onClick={event => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      startChatInProject(event)
+                    }}
+                  >
+                    <Plus aria-hidden />
+                  </a>
                 </Button>
               </Tip>
               <PortalProjectMenu {...menuProps} />
@@ -760,6 +784,7 @@ function PortalProjectRow({
         loadingLabel={t.common.loading}
         loadingMore={loadingMore}
         loadOlderLabel={t.sidebar.loadOlder}
+        newChatHref={projectNewChatHref}
         newChatLabel={copy.newChat}
         onLoadOlder={onLoadOlder}
         onStartChat={startChatInProject}

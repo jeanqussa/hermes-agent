@@ -91,6 +91,7 @@ import { type OutsideDrop, ReorderableList, shellOwnsPress, useSortableBindings 
 import { SessionActionsMenu, SessionContextMenu } from './session-actions-menu'
 import { resolveSessionRowClick } from './session-row-gesture'
 import { SessionRowSlot } from './session-row-slots'
+import { sessionRowHref } from './sidebar-href'
 import { sessionRowKey } from './simplified-session-identity'
 import { WINDOW_ROWS_AT, WindowedRows } from './windowed-rows'
 
@@ -317,6 +318,11 @@ function activateSessionRow(input: {
   row: SessionInfo
   surface: ListSurface
 }): void {
+  // Anchor navigation is native on the click path: activateSessionRow owns the
+  // left/modifier actions and suppresses it; middle-click opens `href` in a
+  // new browser tab. The stored row is a real link so hover/status/target work.
+  input.event.preventDefault()
+
   // The window intent already falls back to a tab without a standalone window bridge.
   const action = input.row.provisional ? 'resume' : resolveSessionRowClick(input.event, { canOpenWindow: true })
 
@@ -361,7 +367,7 @@ function activateSessionRow(input: {
  *  them. */
 function beginRowGesture(input: {
   carryable: boolean
-  event: PointerEvent<HTMLDivElement>
+  event: PointerEvent<HTMLElement>
   onSessionDrag: () => void
   reorderHandle?: HTMLAttributes<HTMLElement>
 }): void {
@@ -697,7 +703,7 @@ function StoredSessionRow({
   const { t } = useI18n()
   const branchCopy = usePortalBranchCopy()
   const navigate = useStableNavigate()
-  const rowRef = useRef<HTMLDivElement | null>(null)
+  const rowRef = useRef<HTMLAnchorElement | null>(null)
   const liveBranchMessage = useStoreSelector($messages, messages =>
     branchParent && selected && !row.first_branch_message ? firstNewUserMessageText(row, messages) : null
   )
@@ -724,7 +730,7 @@ function StoredSessionRow({
 
   // The row element can be replaced while this row stays mounted (a twin drops its context-menu
   // wrapper), so the release follows the element, not the component.
-  const attachRow = useCallback((rowEl: HTMLDivElement | null) => {
+  const attachRow = useCallback((rowEl: HTMLAnchorElement | null) => {
     rowRef.current = rowEl
 
     return () => {
@@ -782,11 +788,22 @@ function StoredSessionRow({
   )
 
   const button = (
-    <div
+    <a
       aria-current={selected ? 'page' : undefined}
+      aria-describedby={popoverOpenHere ? popoverId : undefined}
+      aria-label={rowAccessibleName}
       className="portal-session-row"
       data-archived={archived.attr}
       data-working={liveTurn ? 'true' : undefined}
+      draggable={false}
+      href={sessionRowHref(row)}
+      onBlur={() => {
+        setBranchTipOpen(false)
+
+        if (popoverOpenHere) {
+          scheduleSubagentPopoverHide()
+        }
+      }}
       onClick={event =>
         activateSessionRow({
           event,
@@ -797,6 +814,17 @@ function StoredSessionRow({
           surface
         })
       }
+      onFocus={event => {
+        // The branch pill is a visual duplicate of the row's accessible name, so it is not its
+        // own tab stop. Keyboard focus on the row reveals its worktree tip instead.
+        if (branchTag && isKeyboardFocusVisible(event.currentTarget)) {
+          setBranchTipOpen(true)
+        }
+
+        if (popoverEligible && rowRef.current) {
+          scheduleSubagentPopoverOpen({ anchorEl: rowRef.current, popoverId, sessionId: row.id }, true)
+        }
+      }}
       // Alt+Up/Down moves the row a place, the keyboard's way to the order a drag makes.
       onKeyDown={
         onMove &&
@@ -859,33 +887,10 @@ function StoredSessionRow({
       <span className="contents" data-slot="session-row-leading">
         <SessionRowSlot area={SESSION_ROW_AREAS.leading} sessionId={sessionPinId(row)} />
       </span>
-      <RowButton
-        aria-current={selected ? 'page' : undefined}
-        aria-describedby={popoverOpenHere ? popoverId : undefined}
-        aria-label={rowAccessibleName}
-        className="portal-session-open"
-        onBlur={() => {
-          setBranchTipOpen(false)
-
-          if (popoverOpenHere) {
-            scheduleSubagentPopoverHide()
-          }
-        }}
-        onFocus={event => {
-          // The branch pill is a visual duplicate of the row's accessible name, so it is not its
-          // own tab stop. Keyboard focus on the row reveals its worktree tip instead.
-          if (branchTag && isKeyboardFocusVisible(event.currentTarget)) {
-            setBranchTipOpen(true)
-          }
-
-          if (popoverEligible && rowRef.current) {
-            scheduleSubagentPopoverOpen({ anchorEl: rowRef.current, popoverId, sessionId: row.id }, true)
-          }
-        }}
-      >
+      <span className="portal-session-open">
         <BranchArrow branchParent={branchParent} />
         {popoverEligible ? titleSpan : <OverflowTip label={title}>{titleSpan}</OverflowTip>}
-      </RowButton>
+      </span>
       {branchTag && (
         <Tip
           hoverable
@@ -915,7 +920,7 @@ function StoredSessionRow({
         row={row}
         showAgent={props.showAgent}
       />
-    </div>
+    </a>
   )
 
   const item = (

@@ -28,6 +28,7 @@ import { isBotPinned } from '@/plugins/hermes-bots/hidden-bots'
 import { useBots } from '@/plugins/hermes-bots/i18n'
 import { screenBotOwnFirst } from '@/plugins/hermes-bots/screen-portal'
 import type { RosterRow } from '@/plugins/hermes-bots/types'
+import { newChatHref } from '../sidebar-href'
 import { $hiddenSidebarAgents, agentSidebarKey } from '@/store/agent-sidebar-preferences'
 import { $activeConnectionId } from '@/store/connections'
 import { recordAction } from '@/store/desktop-metrics'
@@ -119,20 +120,43 @@ interface PortalAgentGroupsProps {
 /** The card's New chat "+". The tab it stacks waits on session.create, so while that is pending it
  *  shows a spinner: a slow gateway must not read as a dead click (a repeat click joins the pending
  *  tab, never a twin). */
-function AgentNewChatButton({ agent, ...props }: ComponentProps<typeof Button> & { agent: SimplifiedAgent }) {
+function AgentNewChatButton({
+  agent,
+  onClick,
+  ...props
+}: Omit<ComponentProps<typeof Button>, 'onClick'> & {
+  agent: SimplifiedAgent
+  onClick?: (event?: { ctrlKey?: boolean; metaKey?: boolean }) => void
+}) {
   const creating = useStore($pendingNewSessionTabs).has(newSessionTabKey(newSessionSplitTarget(agent)))
+  const owner = {
+    connectionId: agent.connectionId,
+    profile: agent.profile,
+    ...(agent.targetProfile ? { targetProfile: agent.targetProfile } : {})
+  }
 
   // `props` carries the Tip trigger's handlers and ref (asChild).
   return (
     <Button
       {...props}
+      asChild
       aria-busy={creating || undefined}
       className="portal-agent-new"
       data-creating={creating ? '' : undefined}
       size="icon-xs"
       variant="ghost"
     >
-      {creating ? <Loader2 aria-hidden className="animate-spin" /> : <Plus aria-hidden />}
+      <a
+        draggable={false}
+        href={newChatHref(owner)}
+        onClick={event => {
+          // Left click keeps the card's own action; middle click opens the href in a new browser tab.
+          event.preventDefault()
+          onClick?.(event)
+        }}
+      >
+        {creating ? <Loader2 aria-hidden className="animate-spin" /> : <Plus aria-hidden />}
+      </a>
     </Button>
   )
 }
