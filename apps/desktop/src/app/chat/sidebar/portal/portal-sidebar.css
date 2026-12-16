@@ -1844,14 +1844,10 @@ button.portal-section-title:hover {
   outline-offset: var(--portal-focus-ring-offset);
 }
 
-/* No hover on touch: the menu shows and carries the new chat, so the plus steps aside. */
+/* No hover on touch: show every card action directly instead of waiting for hover. */
 @media (hover: none), (pointer: coarse) {
-  .portal-sidebar :is(.portal-agent-collapse, .portal-agent-menu-trigger) {
+  .portal-sidebar :is(.portal-agent-collapse, .portal-agent-new, .portal-agent-menu-trigger) {
     opacity: 1;
-  }
-
-  .portal-sidebar .portal-agent-new {
-    display: none;
   }
 }
 
@@ -2475,7 +2471,7 @@ button.portal-section-title:hover {
 
   html[data-hermes-desktop-host='browser'][data-shell='portal']
     .portal-sidebar
-    :is(.portal-agent-collapse, .portal-agent-menu-trigger, .portal-section-action) {
+    :is(.portal-agent-collapse, .portal-agent-new, .portal-agent-menu-trigger, .portal-section-action) {
     width: var(--portal-touch-target);
     min-width: var(--portal-touch-target);
     height: var(--portal-touch-target);
