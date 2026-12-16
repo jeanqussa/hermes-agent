@@ -299,7 +299,13 @@ def _decline(rid: str, transport: Any) -> bool:
         if not clients or not clients <= req.declined:
             return True
         _open.pop(rid, None)
-        req.result = {"value": json.dumps({"success": False, "error": NOT_SHOWN_MESSAGE})}
+        if req.qids is not None:
+            # A clarify batch is read as {"answers", "outcome"}: the generic
+            # {"success": false} envelope made the clarify tool raise KeyError('outcome')
+            # instead of reporting a clean skip.
+            req.result = {"answers": {}, "outcome": "undelivered"}
+        else:
+            req.result = {"value": json.dumps({"success": False, "error": NOT_SHOWN_MESSAGE})}
         req.answered = True
     if req.on_result is not None:
         req.on_result(req.result)
