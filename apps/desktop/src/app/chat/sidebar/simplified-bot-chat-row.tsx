@@ -69,6 +69,9 @@ interface SimplifiedBotChatRowProps {
    *  line ('' when there are none); `fallbackSummary` stays what a screen reader hears. */
   count?: string
   onOpen?: () => void
+  /** When set, the tile is a disclosure for the agent's chats instead of opening the agent chat. */
+  onToggle?: () => void
+  expanded?: boolean
 }
 
 export function SimplifiedBotChatRow({
@@ -78,7 +81,9 @@ export function SimplifiedBotChatRow({
   summary,
   fallbackSummary,
   count,
-  onOpen
+  onOpen,
+  onToggle,
+  expanded
 }: SimplifiedBotChatRowProps) {
   const pending = useStore($pendingBotOpen)
   const roster = useStore($lastRoster)
@@ -125,10 +130,17 @@ export function SimplifiedBotChatRow({
         {...botChatAriaProps(ariaLabel, nameId, subtitleId, Boolean(subtitle))}
         aria-busy={loading || undefined}
         aria-current={selected ? 'page' : undefined}
+        aria-expanded={expanded}
         className="portal-agent-chat"
         data-appearance={appearance}
         disabled={loading}
         onClick={() => {
+          if (onToggle) {
+            onToggle()
+
+            return
+          }
+
           recordIaAction('ia.session.opened_agent')
 
           if (onOpen) {

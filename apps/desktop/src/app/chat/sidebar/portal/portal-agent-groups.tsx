@@ -298,6 +298,17 @@ function AgentCard({
   // The disclosure is offered only when folding would hide something: chats or plugin chrome.
   const foldable = listed || headerItems.length > 0
 
+  // Clicking the tile/name toggles the agent's chats like the explicit chevron; a search-held
+  // card stays open and the tile falls back to nothing (its Open action remains in the menu).
+  const toggleCard = () => {
+    if (!foldable || forcedOpen) {
+      return
+    }
+
+    recordIaAction(open ? 'ia.section.agent_collapsed' : 'ia.section.agent_expanded')
+    onToggle(agentKey(agent), open)
+  }
+
   const startNewChat = (event?: { ctrlKey?: boolean; metaKey?: boolean }) => {
     clearPendingPortalProjectNewChat()
     recordAction('session.new', 'click')
@@ -354,7 +365,9 @@ function AgentCard({
             agent={agent}
             ariaLabel={rollupSpoken ? `${agent.label}, ${rollupSpoken}` : undefined}
             count={bareCount}
+            expanded={foldable ? open : undefined}
             fallbackSummary={summary}
+            onToggle={toggleCard}
             summary={collapsedRollup}
           />
           <PortalAgentMenu
@@ -379,10 +392,7 @@ function AgentCard({
                   aria-label={toggleLabel}
                   className="portal-agent-collapse"
                   disabled={forcedOpen}
-                  onClick={() => {
-                    recordIaAction(open ? 'ia.section.agent_collapsed' : 'ia.section.agent_expanded')
-                    onToggle(agentKey(agent), open)
-                  }}
+                  onClick={toggleCard}
                   size="icon-xs"
                   variant="ghost"
                 >

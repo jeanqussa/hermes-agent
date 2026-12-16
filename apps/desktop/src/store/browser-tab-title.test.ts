@@ -19,7 +19,7 @@ const state = (storedId: string, over: { busy?: boolean; needsInput?: boolean } 
 })
 
 const tabTitle = (over: Partial<BrowserTabStatus> = {}) =>
-  browserTabTitle({ caption: 'Fix login', needsInput: false, working: false, ...over })
+  browserTabTitle({ caption: 'Fix login', needsInput: false, ...over })
 
 let uninstall = () => {}
 
@@ -38,19 +38,14 @@ function reset() {
 }
 
 describe('browserTabTitle', () => {
-  it('lets a blocking prompt speak over a running turn', () => {
+  it('puts only the blocking-prompt mark ahead of the title', () => {
     const idle = tabTitle()
-    const working = tabTitle({ working: true })
-    const blocked = tabTitle({ needsInput: true, working: true })
+    const blocked = tabTitle({ needsInput: true })
 
     expect(idle).toContain('Fix login')
-    // Each status marks the front of the idle title; a blocking prompt replaces
-    // the running mark rather than joining it.
-    expect(working).not.toBe(idle)
-    expect(working.endsWith(idle)).toBe(true)
-    expect(blocked).not.toBe(working)
+    expect(blocked).not.toBe(idle)
     expect(blocked.endsWith(idle)).toBe(true)
-    expect(blocked).toBe(tabTitle({ needsInput: true }))
+    expect(blocked).toBe(`⚠ ${idle}`)
 
     // Without a caption the title falls back to the app name alone.
     const bare = tabTitle({ caption: '' })
@@ -71,12 +66,13 @@ describe('installBrowserTabTitle', () => {
 
     expect(document.title).toBe(tabTitle())
 
+    // A running turn no longer adds a mark to the title.
     publishSessionState('r1', state('s1', { busy: true }))
-    expect(document.title).toBe(tabTitle({ working: true }))
+    expect(document.title).toBe(tabTitle())
 
     // Another session blocks on an approval: the whole window needs the user.
     publishSessionState('r2', state('s2', { busy: true, needsInput: true }))
-    expect(document.title).toBe(tabTitle({ needsInput: true, working: true }))
+    expect(document.title).toBe(tabTitle({ needsInput: true }))
 
     // It finishes unwatched; the focused turn ends too, while being looked at.
     publishSessionState('r2', state('s2'))

@@ -7,8 +7,7 @@
  *
  *   ⚠ Fix the flaky test · Hermes
  *
- * one mark — `⚠` when anything is blocked on the user, else `●` while a turn
- * runs — then the session.
+ * the `⚠` mark when anything is blocked on the user, then the session.
  *
  * Browser-hosted only: Electron mirrors `document.title` into the native window
  * title, which is a separate decision. Unsent drafts never name the tab — their
@@ -24,7 +23,7 @@ import { hostHas } from '@/lib/host-capabilities'
 import { normalizeProfileKey } from './profile'
 import { $sessions, sessionMatchesStoredId } from './session'
 import { $focusedStoredSessionId } from './session-focus'
-import { $attentionSessionIds, $sessionTiles, $workingSessionIds } from './session-states'
+import { $attentionSessionIds, $sessionTiles } from './session-states'
 
 const APP_NAME = 'Hermes'
 
@@ -33,14 +32,10 @@ export interface BrowserTabStatus {
   caption: string
   /** Some session in this window is blocked on an approval or an answer. */
   needsInput: boolean
-  /** Some session in this window has a turn running. */
-  working: boolean
 }
 
-export function browserTabTitle({ caption, needsInput, working }: BrowserTabStatus): string {
-  // A blocking prompt is the only state that needs the user, so it speaks over
-  // a running turn rather than beside it.
-  const mark = needsInput ? '⚠' : working ? '●' : ''
+export function browserTabTitle({ caption, needsInput }: BrowserTabStatus): string {
+  const mark = needsInput ? '⚠' : ''
   const name = caption ? `${caption} · ${APP_NAME}` : APP_NAME
 
   return [mark, name].filter(Boolean).join(' ')
@@ -72,9 +67,8 @@ const $focusedCaption = computed(
 )
 
 const $browserTabTitle = computed(
-  [$focusedCaption, $attentionSessionIds, $workingSessionIds],
-  (caption, attention, working) =>
-    browserTabTitle({ caption, needsInput: attention.length > 0, working: working.length > 0 })
+  [$focusedCaption, $attentionSessionIds],
+  (caption, attention) => browserTabTitle({ caption, needsInput: attention.length > 0 })
 )
 
 /** Keep the tab title in step with session status. A no-op outside a browser
