@@ -63,7 +63,9 @@ export const BROWSER_BRIDGE_STUBS = {
   getBootstrapState: async () => readyBootstrapState(),
   // Venv/plugin receipts live on the server host; a browser tab has none of its own.
   getSyncStatus: async () => null,
-  getRemoteDisplayReason: async () => 'Browser-hosted Desktop uses this server as its backend',
+  // A browser tab renders locally; there is no Electron GPU process to switch to
+  // software rendering, so the remote-display notice never applies here.
+  getRemoteDisplayReason: async () => null,
   windowControls: {
     custom: false,
     minimize: () => {
