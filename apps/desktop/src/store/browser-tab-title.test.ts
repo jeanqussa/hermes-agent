@@ -19,7 +19,7 @@ const state = (storedId: string, over: { busy?: boolean; needsInput?: boolean } 
 })
 
 const tabTitle = (over: Partial<BrowserTabStatus> = {}) =>
-  browserTabTitle({ caption: 'Fix login', needsInput: false, unread: 0, working: false, ...over })
+  browserTabTitle({ caption: 'Fix login', needsInput: false, working: false, ...over })
 
 let uninstall = () => {}
 
@@ -38,7 +38,7 @@ function reset() {
 }
 
 describe('browserTabTitle', () => {
-  it('lets a blocking prompt speak over a running turn, behind the unread count', () => {
+  it('lets a blocking prompt speak over a running turn', () => {
     const idle = tabTitle()
     const working = tabTitle({ working: true })
     const blocked = tabTitle({ needsInput: true, working: true })
@@ -52,15 +52,10 @@ describe('browserTabTitle', () => {
     expect(blocked.endsWith(idle)).toBe(true)
     expect(blocked).toBe(tabTitle({ needsInput: true }))
 
-    const counted = tabTitle({ needsInput: true, unread: 2 })
-    expect(counted.endsWith(blocked)).toBe(true)
-    expect(counted.slice(0, -blocked.length)).toContain('2')
-
     // Without a caption the title falls back to the app name alone.
     const bare = tabTitle({ caption: '' })
     expect(bare).not.toBe('')
     expect(idle.endsWith(bare)).toBe(true)
-    expect(tabTitle({ caption: '', unread: 1 }).endsWith(bare)).toBe(true)
   })
 })
 
@@ -86,7 +81,7 @@ describe('installBrowserTabTitle', () => {
     // It finishes unwatched; the focused turn ends too, while being looked at.
     publishSessionState('r2', state('s2'))
     publishSessionState('r1', state('s1'))
-    expect(document.title).toBe(tabTitle({ unread: 1 }))
+    expect(document.title).toBe(tabTitle())
 
     // Opening it reads it; a non-default profile names its owner.
     $selectedStoredSessionId.set('s2')

@@ -1319,7 +1319,10 @@ export function ChatBar({
       return
     }
 
-    if (event.key === 'Enter' && !event.shiftKey) {
+    // On a touch keyboard Enter is the newline key, not Send: fall through to
+    // the editor's native line-break insertion. Sending from a phone uses the
+    // Send button.
+    if (event.key === 'Enter' && !event.shiftKey && !touchPointer) {
       event.preventDefault()
 
       // Decide from the DOM, not React state. `hasComposerPayload` is derived

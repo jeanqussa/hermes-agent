@@ -83,22 +83,27 @@ afterEach(() => {
 
 describe('flagTabAttention', () => {
   it.each(['focus', 'visibilitychange'] as const)(
-    'retargets one flash and resets title, favicon and timer on return via %s',
+    'retargets one flash and resets favicon and timer on return via %s',
     how => {
       flagTabAttention('Approval needed')
-      expect(document.title).toBe('Approval needed')
+      // The title no longer carries the flash; the atom does, and the favicon wears the dot.
+      expect($tabFlashText.get()).toBe('Approval needed')
+      expect(document.title).toBe('Hermes')
       images[0].onload?.()
       expect(link.href).toBe(BADGED)
 
       vi.advanceTimersByTime(1000)
+      expect($tabFlashText.get()).toBeNull()
       expect(document.title).toBe('Hermes')
 
       flagTabAttention('Question for you')
-      expect(document.title).toBe('Question for you')
+      expect($tabFlashText.get()).toBe('Question for you')
+      expect(document.title).toBe('Hermes')
       expect(vi.getTimerCount()).toBe(1)
       expect(images).toHaveLength(1)
       vi.advanceTimersByTime(2000)
-      expect(document.title).toBe('Question for you')
+      expect($tabFlashText.get()).toBe('Question for you')
+      expect(document.title).toBe('Hermes')
 
       comeBack(how)
       expectFullyReset()

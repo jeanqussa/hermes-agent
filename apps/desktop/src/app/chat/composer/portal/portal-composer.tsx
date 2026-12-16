@@ -1,14 +1,11 @@
 import { useAui, useAuiState } from '@assistant-ui/react'
 import { useStore } from '@nanostores/react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback } from 'react'
 
-import { useSessionView } from '@/app/chat/session-view'
-import { sessionCreatedThisRun } from '@/app/session/hooks/use-session-actions/created-this-run'
 import { Slot as ContribSlot } from '@/contrib/react/slot'
 import { useI18n } from '@/i18n'
 import { iconSize, Loader2 } from '@/lib/icons'
 import { cn } from '@/lib/utils'
-import { isFreshDraftScope } from '@/store/composer'
 import { $interfaceMode } from '@/store/interface-mode'
 
 import { AttachmentList } from '../attachments'
@@ -23,7 +20,6 @@ import { PortalDictationTranscript } from './portal-dictation-transcript'
 import { PortalMicButton } from './portal-mic-button'
 import { PortalLiveWords } from './portal-mic-waveform'
 import { PortalMoreMenu } from './portal-more-menu'
-import { PortalPlaceholder, useCyclingPlaceholder } from './portal-placeholder'
 import { PortalVoiceOptionsMenu } from './portal-voice-options-menu'
 import { PortalVoiceStrip, useAgentName } from './portal-voice-strip'
 import type { PortalComposerProps } from './types'
@@ -54,22 +50,10 @@ function DictationFeedback({ dictation }: Pick<PortalComposerProps, 'dictation'>
 }
 
 /** Pure view flags, kept out of the component so its branch count stays flat. */
-function composerView(state: {
-  attachments: number
-  composing: boolean
-  dictating: boolean
-  hasTypedChar: boolean
-  queued: boolean
-}) {
+function composerView(state: { attachments: number; queued: boolean }) {
   return {
     // Dictation keeps the whole card: chips, the queued line and every control stay put.
     showAttachments: state.attachments > 0,
-    // Any typed character takes the hint down, a space included, as in the classic editor
-    // (`markEditorEmptiness`); only line breaks, which the editor's scaffolding can leave in an
-    // emptied draft, keep it. An IME keeps its preedit in the editor before committing it to
-    // composer state, so the text stays empty the whole time; the cycling headline must not
-    // paint over that text either (#164399).
-    showPlaceholder: !state.hasTypedChar && !state.dictating && !state.composing,
     showQueued: state.queued
   }
 }
@@ -77,32 +61,6 @@ function composerView(state: {
 /** The chat's actual owner: a Bot chat's scope names it even while the active profile differs. */
 function composerOwner(scope: ComposerScope, profile?: null | string) {
   return { connectionId: scope.connectionId ?? null, profile: scope.profile || profile }
-}
-
-/** Rotate starter phrases only on an untouched, idle, fresh empty chat (main or new tab/split). */
-function placeholderStopped(state: {
-  attachments: number
-  busy: boolean
-  conversationActive: boolean
-  dictating: boolean
-  empty: boolean
-  messagesEmpty: boolean
-  scopeKey: string
-  touched: boolean
-}): boolean {
-  const freshScope =
-    state.scopeKey === 'new' || isFreshDraftScope(state.scopeKey) || sessionCreatedThisRun(state.scopeKey)
-  const freshChat = state.messagesEmpty && freshScope
-
-  return (
-    !freshChat ||
-    state.touched ||
-    !state.empty ||
-    state.attachments > 0 ||
-    state.dictating ||
-    state.conversationActive ||
-    state.busy
-  )
 }
 
 /**
@@ -120,7 +78,6 @@ export function PortalComposer(props: PortalComposerProps) {
     canSteer,
     canSubmit,
     cardWaiting = false,
-    composing,
     conversation,
     dictation,
     disabled,
@@ -144,8 +101,7 @@ export function PortalComposer(props: PortalComposerProps) {
     onToggleAutoSpeak,
     profile,
     queuedOverlapsDrawer = false,
-    queuedPrompts,
-    scopeKey
+    queuedPrompts
   } = props
   const { t } = useI18n()
   const c = t.composer
@@ -158,10 +114,6 @@ export function PortalComposer(props: PortalComposerProps) {
   // A stray newline is not a draft: the editor's own scaffolding (and a Shift+Enter the person
   // then undid) must not keep the dictation card in its two-row shape.
   const empty = useAuiState(selector => selector.composer.text.trim().length === 0)
-  const hasTypedChar = useAuiState(selector => /[^\r\n]/.test(selector.composer.text))
-  // Subscribe to the per-session boolean atom instead of assistant-ui's thread selector so
-  // streaming deltas (~30/s) and keystrokes never run a Proxy snapshot check here.
-  const messagesEmpty = useStore(useSessionView().$messagesEmpty)
   // Track live draft length only while transcribing so idle typing never re-renders the card.
   const transcribingDraftLength = useAuiState(selector =>
     dictation.status === 'transcribing' ? selector.composer.text.length : -1
@@ -169,20 +121,8 @@ export function PortalComposer(props: PortalComposerProps) {
   const getDraftLength = useCallback(() => aui.composer().getState().text.length, [aui])
   const grown = usePortalComposerExpanded(editorRef, attachments.length)
   const agent = useAgentName(effectiveProfile, effectiveConnectionId)
-  const [touched, setTouched] = useState(false)
   const dictating = dictation.status !== 'idle'
   const { announce, region } = props
-
-  useEffect(() => setTouched(false), [scopeKey])
-
-  // Mount auto-focus is not a user interaction: the editor takes focus on every new chat, and
-  // treating that as "touched" stopped the placeholder on its first frame. Latch only on a real
-  // gesture or on a state the person caused (typing, a file, dictation, Talk, a running turn).
-  useEffect(() => {
-    if (attachments.length > 0 || dictating || conversation.active || busy) {
-      setTouched(true)
-    }
-  }, [attachments.length, busy, conversation.active, dictating])
 
   usePortalVoiceMetrics({ autoSpeak })
 
@@ -200,21 +140,7 @@ export function PortalComposer(props: PortalComposerProps) {
   })
 
   const queued = queuedPrompts[0]
-  const view = composerView({ attachments: attachments.length, composing, dictating, hasTypedChar, queued: Boolean(queued) })
-  const placeholder = useCyclingPlaceholder({
-    agent,
-    scopeKey,
-    stopped: placeholderStopped({
-      attachments: attachments.length,
-      busy,
-      conversationActive: conversation.active,
-      dictating,
-      empty,
-      messagesEmpty,
-      scopeKey,
-      touched
-    })
-  })
+  const view = composerView({ attachments: attachments.length, queued: Boolean(queued) })
 
   if (conversation.active) {
     return (
@@ -262,14 +188,8 @@ export function PortalComposer(props: PortalComposerProps) {
           />
           <ContribSlot area={COMPOSER_AREAS.leading} />
         </div>
-      <div
-        className={cn('portal-composer-field')}
-        onInputCapture={() => setTouched(true)}
-        onKeyDownCapture={() => setTouched(true)}
-        onPointerDownCapture={() => setTouched(true)}
-      >
+      <div className={cn('portal-composer-field')}>
         {input}
-        {view.showPlaceholder && <PortalPlaceholder {...placeholder} />}
       </div>
       {/* Dictation on: the words stream in under the draft as they are spoken, and stay until the
           transcript takes their place in it (dictation off). Every control stays where it was. */}
@@ -288,10 +208,7 @@ export function PortalComposer(props: PortalComposerProps) {
               <PortalMicButton
                 disabled={disabled}
                 levelStore={dictation.activity.levelStore}
-                onDictate={() => {
-                  setTouched(true)
-                  onDictate()
-                }}
+                onDictate={onDictate}
                 status={dictation.status}
               />
               <PortalVoiceOptionsMenu
@@ -320,10 +237,7 @@ export function PortalComposer(props: PortalComposerProps) {
                 disabled={disabled}
                 hasComposerPayload={hasComposerPayload}
                 onQueue={onQueue}
-                onStartConversation={() => {
-                  setTouched(true)
-                  onStartConversation()
-                }}
+                onStartConversation={onStartConversation}
                 onSteer={onSteer}
                 onStop={onStop}
               />
