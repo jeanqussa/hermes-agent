@@ -63,6 +63,22 @@ describe('an emptied composer reads as empty', () => {
     expect(composerPlainText(el)).toBe('one\n')
   })
 
+  it('keeps a non-serialized sentinel break on the empty line after a trailing newline', () => {
+    const el = editor()
+
+    el.append(document.createTextNode('hello'), document.createElement('br'))
+    normalizeComposerEditorDom(el)
+
+    expect(composerPlainText(el)).toBe('hello\n')
+    expect(el.innerHTML).toBe('hello<br><br data-composer-sentinel="">')
+    expect(el.querySelectorAll('br[data-composer-sentinel]').length).toBe(1)
+
+    // Re-normalizing replaces the sentinel rather than stacking another one.
+    normalizeComposerEditorDom(el)
+    expect(el.querySelectorAll('br[data-composer-sentinel]').length).toBe(1)
+    expect(composerPlainText(el)).toBe('hello\n')
+  })
+
   it('only treats the EDITOR\u2019s lone <br> as scaffolding, not a nested one', () => {
     // A lone <br> inside some other element is a real line break; the exemption
     // is scoped to the editor root by its slot marker. (The block wrapper adds

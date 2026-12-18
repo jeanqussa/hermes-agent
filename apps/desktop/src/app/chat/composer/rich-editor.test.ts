@@ -31,6 +31,17 @@ afterEach(() => {
 })
 
 describe('renderComposerContents', () => {
+  it('renders a trailing newline with a non-serialized sentinel break', () => {
+    const editor = document.createElement('div')
+    editor.dataset.slot = RICH_INPUT_SLOT
+
+    renderComposerContents(editor, 'one\n')
+
+    expect(composerPlainText(editor)).toBe('one\n')
+    expect(editor.querySelectorAll('br').length).toBe(2)
+    expect(editor.querySelectorAll('br[data-composer-sentinel]').length).toBe(1)
+  })
+
   it('renders refs and raw text without interpreting user text as HTML', () => {
     const editor = document.createElement('div')
     editor.dataset.slot = RICH_INPUT_SLOT

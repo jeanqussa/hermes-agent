@@ -21,6 +21,24 @@ import { slashCommandMatches, type SlashCommandScanOptions } from './slash-refs'
 
 export const RICH_INPUT_SLOT = 'composer-rich-input'
 
+/** Marks the extra trailing <br> that holds the visual empty line under a
+ *  trailing newline. It is scaffolding like the lone placeholder break: no
+ *  reader counts it as text, and normalizeComposerEditorDom manages it. */
+const SENTINEL_BREAK_ATTR = 'data-composer-sentinel'
+
+function sentinelBreak(): HTMLBRElement {
+  const br = document.createElement('br')
+  br.setAttribute(SENTINEL_BREAK_ATTR, '')
+
+  return br
+}
+
+/** The sentinel keeps the empty line after a trailing newline visible; it is
+ *  not a line break itself and must never serialize as text. */
+function isSentinelBreak(node: ChildNode | null): node is HTMLElement {
+  return node?.nodeType === Node.ELEMENT_NODE && (node as HTMLElement).hasAttribute(SENTINEL_BREAK_ATTR)
+}
+
 /** Chromium's litter: editing beside a `contenteditable=false` chip splits the
  *  line and leaves zero-length text nodes behind. They render as nothing and
  *  serialize as nothing, so no reader of the editor should count them. */
@@ -241,6 +259,12 @@ export function renderComposerContents(target: HTMLElement, text: string, option
   // restored draft, a sent message opened for edit) pass `trailingCommitted`.
   appendComposerContents(target, text, options)
 
+  // A trailing newline needs a second, non-serialized break so the final empty
+  // line is visible and can hold the caret in Chromium.
+  if (text.endsWith('\n')) {
+    target.append(sentinelBreak())
+  }
+
   // The other writer that reshapes the editor root: painting a restored draft
   // in clears the marker, clearing back to '' sets it.
   markEditorEmptiness(target)
@@ -306,7 +330,9 @@ export function serializeTextBefore(editor: HTMLElement, container: Node, offset
     }
 
     if (element.tagName === 'BR') {
-      text += '\n'
+      if (!element.hasAttribute(SENTINEL_BREAK_ATTR)) {
+        text += '\n'
+      }
 
       return
     }
@@ -631,7 +657,7 @@ export function composerPlainText(node: Node): string {
   }
 
   if (el.tagName === 'BR') {
-    return '\n'
+    return el.hasAttribute(SENTINEL_BREAK_ATTR) ? '' : '\n'
   }
 
   const text = Array.from(node.childNodes).map(composerPlainText).join('')
@@ -806,7 +832,12 @@ export function placeCaretAtOffset(editor: HTMLElement, offset: number) {
 
       const el = child as HTMLElement
 
-      // Chips and <br> are atomic: consume their serialized length whole.
+      // Chips and <br> are atomic: consume their serialized length whole. The
+      // trailing display sentinel is scaffolding and is skipped by the caret.
+      if (el.tagName === 'BR' && el.hasAttribute(SENTINEL_BREAK_ATTR)) {
+        continue
+      }
+
       if (el.dataset.refText || el.tagName === 'BR') {
         const length = el.dataset.refText ? el.dataset.refText.length : 1
 
@@ -926,6 +957,29 @@ function unwrapLoneBlockWrapper(editor: HTMLElement) {
  *  rendering emits (we use text nodes + <br> + chips). Real <br> line breaks
  *  (Shift+Enter, which sit after actual text) are preserved. */
 export function normalizeComposerEditorDom(editor: HTMLElement) {
+  // Strip the trailing display sentinel before cleanup; it is re-added below
+  // whenever the serialized text still ends with a newline. Removing it can
+  // shift a caret parked at the editor end, so remember that position first.
+  const sentinels = Array.from(editor.childNodes).filter(isSentinelBreak)
+  let restoreOffset: number | null = null
+  let restoreAtEnd = false
+
+  if (sentinels.length > 0) {
+    if (document.activeElement === editor) {
+      const selection = editor.ownerDocument.getSelection()
+      const range = selection?.rangeCount ? selection.getRangeAt(0) : null
+
+      if (selection?.isCollapsed && range && editor.contains(range.startContainer)) {
+        restoreOffset = caretOffsetInEditor(editor)
+        restoreAtEnd = restoreOffset >= composerPlainText(editor).length
+      }
+    }
+
+    for (const sentinel of sentinels) {
+      sentinel.remove()
+    }
+  }
+
   // Resolved only if some removal below can delete the caret's container.
   // Tab switches call this to serialize a draft; they are not removing a chip,
   // and reading the selection here flushes layout for the whole transcript.
@@ -998,5 +1052,19 @@ export function normalizeComposerEditorDom(editor: HTMLElement) {
 
   if (editor.childNodes.length === 0) {
     editor.appendChild(document.createElement('br'))
+  }
+
+  // A real trailing newline serializes as text ending in "\n"; Chromium renders
+  // the final empty line only with a following sentinel <br>. It is not counted
+  // by composerPlainText, so the draft stays "hello\n" while the caret gets a
+  // visible second line to sit on.
+  if (composerPlainText(editor).endsWith('\n')) {
+    editor.appendChild(sentinelBreak())
+  }
+
+  if (restoreAtEnd) {
+    placeCaretEnd(editor)
+  } else if (restoreOffset !== null) {
+    placeCaretAtOffset(editor, Math.min(restoreOffset, composerPlainText(editor).length))
   }
 }
