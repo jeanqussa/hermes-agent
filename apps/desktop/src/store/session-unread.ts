@@ -692,6 +692,27 @@ function ingestRows(rows: readonly SessionInfo[]): void {
     const durableId = sessionPinId(row)
     const bucket = next?.[profile] ?? seen[profile]
 
+    // The backend read watermark is shared by every tab/device. A positive
+    // watermark with unread=false means another client cleared this chat, so
+    // retire this tab's local marker/watermark too instead of repainting it.
+    if (row.unread === false && typeof row.last_read_at === 'number' && row.last_read_at > 0) {
+      const markers = $unreadFinishedMarkers.get()[profile]
+
+      if (markers) {
+        const kept = markers.filter((id: string) => id !== durableId && !sessionMatchesStoredId(row, id))
+
+        if (kept.length !== markers.length) {
+          setMarkerBucket(profile, kept)
+        }
+      }
+
+      if (bucket?.[durableId] !== row.message_count) {
+        write(profile, durableId, row.message_count)
+      }
+
+      continue
+    }
+
     if (onScreen.some(s => s.profile === profile && isSelected(row, s.id))) {
       if (bucket?.[durableId] !== row.message_count) {
         write(profile, durableId, row.message_count)

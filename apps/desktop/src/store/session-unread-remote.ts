@@ -25,7 +25,14 @@ import { getApiRequestConnection } from '@/api/client'
 import { type SessionInfo, setSessionUnreadRemote } from '@/hermes'
 
 import { nextDeltaFenceTick } from './delta-refresh-watermarks'
-import { ownerLookupSessionRows, setCronSessions, setMessagingSessions, setSessions } from './session'
+import {
+  $unreadFinishedSessionIds,
+  ownerLookupSessionRows,
+  sessionMatchesStoredId,
+  setCronSessions,
+  setMessagingSessions,
+  setSessions
+} from './session'
 
 export const UNREAD_WRITE_GUARD_MS = 10_000
 
@@ -129,11 +136,27 @@ export async function markSessionUnread(target: string | SessionInfo, unread: bo
 }
 
 /** Opening a session clears its persisted unread flag (auto-mark-read).
- *  Best-effort: a failed PATCH is healed by the next honest refresh. */
-export async function clearUnreadOnOpen(storedId: string): Promise<void> {
+ *  Always called when the session was unread here (`force`) or when the backend
+ *  has never recorded a read watermark (`last_read_at === null`), so a clear in
+ *  one tab seeds the backend state every other tab/client reads. Best-effort: a
+ *  failed PATCH is healed by the next honest refresh. */
+export async function clearUnreadOnOpen(storedId: string, options: { force?: boolean } = {}): Promise<void> {
   const row = rowFor(storedId)
 
-  if (!row || !guardedUnread(row, $unreadWriteGuard.get().get(storedId))) {
+  if (!row) {
+    return
+  }
+
+  const guard = $unreadWriteGuard.get().get(storedId)
+
+  // Another path (e.g. focus + selection in the same open) already issued this
+  // read PATCH; don't stamp the backend twice while that write is in flight.
+  if (guard?.value === false && (guard.pending || Date.now() - guard.at < UNREAD_WRITE_GUARD_MS)) {
+    return
+  }
+
+  const mustSeedWatermark = row.last_read_at === null
+  if (!options.force && !guardedUnread(row, guard) && !mustSeedWatermark) {
     return
   }
 
@@ -142,6 +165,28 @@ export async function clearUnreadOnOpen(storedId: string): Promise<void> {
   } catch {
     // Ignore: the dot simply returns until a refresh reconciles.
   }
+}
+
+/** Clear every loaded conversation's unread state on the backend so other tabs
+ *  and machines drop their dots on the next list refresh. Local clearing happens
+ *  beside this in the store; targets include both explicitly unread rows and
+ *  rows flagged only by this window's transient/locally-seeded unread. */
+export async function clearAllUnreadOnServer(): Promise<void> {
+  const localIds = $unreadFinishedSessionIds.get()
+  const guard = $unreadWriteGuard.get()
+  const targets = new Map<string, SessionInfo>()
+
+  for (const row of ownerLookupSessionRows()) {
+    const locallyUnread = localIds.some((id: string) => sessionMatchesStoredId(row, id))
+
+    if (!guardedUnread(row, guard.get(row.id)) && !locallyUnread) {
+      continue
+    }
+
+    targets.set(`${ownerKey(row)}\u0000${row.id}`, row)
+  }
+
+  await Promise.allSettled([...targets.values()].map(row => markSessionUnread(row, false)))
 }
 
 /** Only a real page started after the save can confirm it. The local stores also

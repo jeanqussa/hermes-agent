@@ -29,7 +29,7 @@ import type { SessionInfo, UsageStats } from '@/types/hermes'
 
 import { $removedSessionIds, isSessionRemovalPending, tombstoneRowIds } from './session-removal'
 import type { SessionOwnerRoute, SessionOwnerScope } from './session-request-router'
-import { clearUnreadOnOpen } from './session-unread-remote'
+import { clearAllUnreadOnServer, clearUnreadOnOpen } from './session-unread-remote'
 
 type Updater<T> = T | ((current: T) => T)
 export type ComposerModelSource = '' | 'default' | 'manual'
@@ -1591,6 +1591,11 @@ export const $unreadFinishedSessionIds = atom<string[]>([])
 /** Sidebar "mark all as read" — clears every finished-unread dot. Purely
  *  renderer-local, like the atom itself. */
 export function markAllSessionsRead() {
+  // Tell the backend for every loaded row we were painting unread, so other
+  // tabs/devices drop the dot on the sessions.changed refresh rather than
+  // keeping their own local flag. Fire-and-forget; local state clears now.
+  void clearAllUnreadOnServer().catch(() => undefined)
+
   if ($unreadFinishedSessionIds.get().length > 0) {
     $unreadFinishedSessionIds.set([])
   }
@@ -1618,16 +1623,12 @@ export const setSelectedStoredSessionId = (next: Updater<string | null>) => {
   // Opening a session clears its unread state — the user is now looking at it.
   // Clear the whole conversation family (branch children + compression lineage
   // root), not just the exact row: the sidebar lights the dot for every alias
-  // of a lineage, so reading any row must clear all of them.
+  // of a lineage, so reading any row must clear all of them. markSessionRead
+  // also PATCHes the backend read watermark so every open tab/client follows.
   const id = $selectedStoredSessionId.get()
 
   if (id) {
     markSessionRead(id)
-  }
-
-  // ...and the persisted watermark flag, when the row carried one.
-  if (id) {
-    void clearUnreadOnOpen(id)
   }
 }
 
@@ -1657,8 +1658,16 @@ export const markSessionRead = (storedSessionId: string | null | undefined) => {
     nextReadMap[id] = lastReadAt
   }
 
+  const currentUnread = $unreadFinishedSessionIds.get()
+  const wasUnread = currentUnread.some((id: string) => familyIds.has(id))
+
   $lastReadAtBySessionId.set(nextReadMap)
-  $unreadFinishedSessionIds.set($unreadFinishedSessionIds.get().filter(id => !familyIds.has(id)))
+  $unreadFinishedSessionIds.set(currentUnread.filter((id: string) => !familyIds.has(id)))
+
+  // Seed/advance the backend read watermark too, even when the local flag was
+  // the only unread source: otherwise another open tab or machine keeps its
+  // own local dot after this one clears.
+  void clearUnreadOnOpen(storedSessionId, { force: wasUnread })
 }
 
 export const setMessages = (next: Updater<ChatMessage[]>) => updateAtom($messages, next)

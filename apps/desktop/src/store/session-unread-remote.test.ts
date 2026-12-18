@@ -15,21 +15,29 @@ vi.mock('@/hermes', () => ({
 }))
 
 import { nextDeltaFenceTick } from '@/store/delta-refresh-watermarks'
-import { $messagingSessions, $sessions } from '@/store/session'
+import { $messagingSessions, $sessions, $unreadFinishedSessionIds } from '@/store/session'
 
-import { $unreadWriteGuard, clearUnreadOnOpen, confirmUnreadWrites, markSessionUnread } from './session-unread-remote'
+import {
+  $unreadWriteGuard,
+  clearAllUnreadOnServer,
+  clearUnreadOnOpen,
+  confirmUnreadWrites,
+  markSessionUnread
+} from './session-unread-remote'
 
 const row = (id: string, extra: Partial<SessionInfo> = {}): SessionInfo =>
   ({ id, message_count: 1, source: 'cli', started_at: 0, title: id, ...extra }) as SessionInfo
 
 beforeEach(() => {
   $sessions.set([])
+  $unreadFinishedSessionIds.set([])
   $unreadWriteGuard.set(new Map())
   patch.mockClear()
 })
 
 afterEach(() => {
   $sessions.set([])
+  $unreadFinishedSessionIds.set([])
   $unreadWriteGuard.set(new Map())
 })
 
@@ -90,11 +98,27 @@ describe('markSessionUnread', () => {
 
 describe('clearUnreadOnOpen', () => {
   it('no-ops for a session that is already read', async () => {
-    $sessions.set([row('a', { unread: false })])
+    $sessions.set([row('a', { last_read_at: 100, unread: false })])
 
     await clearUnreadOnOpen('a')
 
     expect(patch).not.toHaveBeenCalled()
+  })
+
+  it('seeds the read watermark when opening a row the backend never tracked', async () => {
+    $sessions.set([row('a', { last_read_at: null, unread: false })])
+
+    await clearUnreadOnOpen('a')
+
+    expect(patch).toHaveBeenCalledWith('a', false, undefined)
+  })
+
+  it('force clears a local-only unread even when the backend already says read', async () => {
+    $sessions.set([row('a', { last_read_at: 100, unread: false })])
+
+    await clearUnreadOnOpen('a', { force: true })
+
+    expect(patch).toHaveBeenCalledWith('a', false, undefined)
   })
 
   it('PATCHes read for an unread session, using its owning profile', async () => {
@@ -121,6 +145,24 @@ describe('clearUnreadOnOpen', () => {
     patch.mockImplementationOnce(() => Promise.reject(new Error('offline')))
 
     await expect(clearUnreadOnOpen('a')).resolves.toBeUndefined()
+  })
+})
+
+describe('clearAllUnreadOnServer', () => {
+  it('clears backend-unread and locally-unread rows on the server, leaving read rows alone', async () => {
+    $sessions.set([
+      row('backend', { unread: true }),
+      row('local', { last_read_at: 100, unread: false }),
+      row('read', { last_read_at: 100, unread: false })
+    ])
+    $unreadFinishedSessionIds.set(['local'])
+
+    await clearAllUnreadOnServer()
+
+    expect(patch).toHaveBeenCalledTimes(2)
+    expect(patch).toHaveBeenCalledWith('backend', false, { connectionId: undefined, profile: 'default' })
+    expect(patch).toHaveBeenCalledWith('local', false, { connectionId: undefined, profile: 'default' })
+    expect(patch).not.toHaveBeenCalledWith('read', expect.anything(), expect.anything())
   })
 })
 

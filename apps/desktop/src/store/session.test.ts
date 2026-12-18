@@ -1547,6 +1547,16 @@ describe('unread finished sessions', () => {
     await Promise.resolve()
     expect(setUnreadRemote).not.toHaveBeenCalled()
   })
+
+  it('PATCHes read when opening a session whose dot is only local unread', async () => {
+    $sessions.set([session({ id: 's-local', last_read_at: 100, unread: false })])
+    $unreadFinishedSessionIds.set(['s-local'])
+
+    setSelectedStoredSessionId('s-local')
+
+    await Promise.resolve()
+    expect(setUnreadRemote).toHaveBeenCalledWith('s-local', false, undefined)
+  })
 })
 
 describe('remembered session id (per profile)', () => {

@@ -681,14 +681,11 @@ function useSessionActions({
 
         if (unread || isUnread) {
           // Clear the transient family dot immediately (and ack the persisted
-          // watermark/marker so a list refresh doesn't repaint it)…
+          // watermark/marker so a list refresh doesn't repaint it). markSessionRead
+          // also PATCHes the backend read watermark, which is what clears the dot
+          // in every other open tab/client.
           markSessionRead(sessionId)
           ackStoredSessionId(sessionId)
-
-          // …and retire the persisted watermark when the row carries one.
-          if (unread) {
-            onToggleUnread?.()
-          }
         } else {
           onToggleUnread?.()
         }

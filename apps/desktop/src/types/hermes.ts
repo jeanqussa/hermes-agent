@@ -752,6 +752,11 @@ export interface SessionInfo {
    *  explicitly marked unread or a response arrived after it was last read.
    *  Undefined against a backend predating the flag; treat as read. */
   unread?: boolean
+  /** The backend read watermark itself: null = never read/tracked, 0 = explicitly
+   *  marked unread, positive epoch seconds = last read. Only a positive watermark
+   *  makes a false `unread` authoritative across clients; null still leans on the
+   *  local seed/watermark. */
+  last_read_at?: null | number
   preview: null | string
   source: null | string
   started_at: number

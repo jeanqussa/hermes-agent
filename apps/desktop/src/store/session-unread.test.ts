@@ -66,6 +66,26 @@ describe('persisted unread (session-unread)', () => {
     expect($sessionSeenCounts.get()).toEqual({ default: { s1: 5 } })
   })
 
+  it('drops local unread when another tab cleared the backend read watermark', () => {
+    $sessionSeenCounts.set({ default: { s1: 3 } })
+    $unreadFinishedMarkers.set({ default: ['s1'] })
+
+    setSessions([session({ id: 's1', message_count: 5, unread: false, last_read_at: 1234 })])
+
+    expect($unreadFinishedSessionIds.get()).toEqual([])
+    expect($sessionSeenCounts.get()).toEqual({ default: { s1: 5 } })
+    expect($unreadFinishedMarkers.get()).toEqual({})
+  })
+
+  it('keeps local unread while the backend still has no read watermark', () => {
+    $unreadFinishedMarkers.set({ default: ['s1'] })
+
+    setSessions([session({ id: 's1', message_count: 5, unread: false, last_read_at: null })])
+
+    expect($unreadFinishedSessionIds.get()).toEqual(['s1'])
+    expect($unreadFinishedMarkers.get()).toEqual({ default: ['s1'] })
+  })
+
   it('keeps a live-edge marker across a transient wipe (gateway/profile switch)', () => {
     setSessions([session({ id: 's1', message_count: 4 })])
     markSessionUnreadFinished('s1')
