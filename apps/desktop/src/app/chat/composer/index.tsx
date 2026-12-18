@@ -1319,9 +1319,21 @@ export function ChatBar({
       return
     }
 
-    // On a touch keyboard Enter is the newline key, not Send: fall through to
-    // the editor's native line-break insertion. Sending from a phone uses the
-    // Send button.
+    // On a touch keyboard Enter is the newline key, not Send. Insert the break
+    // ourselves: a mobile browser's native contenteditable Enter wraps lines in
+    // block elements our DOM normalizer strips as junk, so the break vanishes
+    // and the caret snaps back to the start of the line. Writing the same <br>
+    // the multiline renderer uses preserves the line and lands the caret after
+    // it. Sending from a phone uses the Send button.
+    if (event.key === 'Enter' && touchPointer) {
+      event.preventDefault()
+      recordUndoPoint()
+      insertComposerContentsAtCaret(event.currentTarget, '\n')
+      flushEditorToDraft(event.currentTarget)
+
+      return
+    }
+
     if (event.key === 'Enter' && !event.shiftKey && !touchPointer) {
       event.preventDefault()
 
